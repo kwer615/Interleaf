@@ -657,6 +657,11 @@ export function activate(){
     }
     async function connect(){
         const version=++connection;
+        const binding=engine.prepareCard();
+        if(binding){
+            try{await binding;}catch(error){if(version===connection)engine.fail(error);return;}
+            if(ctl.signal.aborted||version!==connection)return;
+        }
         syncCard();
         const {scope,cardKey:card}=pictures();
         const loaded=avatars.load([scope,card]);

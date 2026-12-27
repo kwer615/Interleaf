@@ -141,6 +141,7 @@ try {
         assert.deepEqual((await Promise.all([compete(page),compete(tab)])).sort(),[4,409]);
         await tab.close();
         await checkContinuity(page, attach);
+        await checkCardRename(page,attach);
         assert.deepEqual(calls,[['/api/plugins/st-story-core/read',JSON.stringify({scope:'0'.repeat(64)})]]);
         assert.deepEqual(network.filter(x=>x[0].endsWith('models')).map(x=>x[1]),['Bearer dummy-token','Bearer dummy-token']);
         assert.deepEqual(network.filter(x=>x[0].endsWith('embeddings')).map(x=>x[2]),[3,1]);
@@ -149,6 +150,56 @@ try {
         await ctx.close();
     }
 } finally {await browser.close();}
+
+async function checkCardRename(page,attach) {
+    const context = version => {
+        const title='星城 v'+version;
+        return {characterId:0,chatId:'保留原来的标题',characters:[{avatar:title+'.png',
+            data:{extensions:{world:title,story_card_module:'city'}}}],
+            chat:[{mes:'傍晚'},{mes:'出发',is_user:true},{mes:'走上城墙。'}]};
+    };
+    const before=await page.evaluate(async ctx=>{
+        const {cardTransfer}=await import('/lib/card-transfer.js');
+        const {editionKey}=await import('/lib/library.js');
+        const {lineage,digest}=await import('/lib/ledger.js');
+        const cfg=JSON.parse(localStorage.cfg);
+        ctx.extensionSettings={st_story_core:cfg};
+        cfg.schemes=[{id:'original',name:'个人方案',model:'test'}];
+        cfg.assignments={memory:'original',delta:'original'};
+        localStorage.cfg=JSON.stringify(cfg);
+        await query('secrets',{action:'set',id:'original',value:'dummy-pass'});
+        const {turns}=await lineage(ctx);
+        await query('write',{...turns[0],version:0,memory:{events:[{text:'城墙'}]},delta:{changes:[{name:'地点'}]}});
+        const old=ctx.characters[0];
+        const scope=await digest(editionKey(ctx,old.data.extensions.world));
+        await query('novels',{scope,action:'import',era:'D3',text:'第一章 城墙\n远处亮起一盏灯。'});
+        const token=await cardTransfer(()=>ctx,cfg,query).rename({from:old.avatar,to:'星城 v3.2.7.png',world:'星城 v3.2.7'});
+        return {token,scope,id:turns[0].id};
+    },context('3.2'));
+    await page.reload();
+    await attach(page);
+    const after=await page.evaluate(async ({ctx,before})=>{
+        const {cardTransfer}=await import('/lib/card-transfer.js');
+        const {editionKey}=await import('/lib/library.js');
+        const {lineage,digest}=await import('/lib/ledger.js');
+        const cfg=JSON.parse(localStorage.cfg);
+        ctx.extensionSettings={st_story_core:cfg};
+        const ext=ctx.characters[0].data.extensions;
+        ext.story_install_id=before.token;
+        ctx.saveSettingsDebounced=()=>localStorage.cfg=JSON.stringify(cfg);
+        const flow=cardTransfer(()=>ctx,cfg,query);
+        await Promise.all([flow.prepare(),flow.prepare()]);
+        const {turns}=await lineage(ctx);
+        const [row]=await query('read',{scope:turns[0].scope});
+        const scope=await digest(editionKey(ctx,ext.world));
+        const library=await query('library',{scope});
+        const {secrets}=await query('secrets',{action:'list'});
+        return [scope,turns[0].id,row?.memory.events[0].text,row?.delta.changes[0].name,library.books.length,
+            cfg.schemes[0].id,!!secrets[cfg.assignments.memory],localStorage.cfg.includes('dummy-pass')];
+    },{ctx:context('3.2.7'),before});
+    assert.deepEqual(after,[before.scope,before.id,'城墙','地点',1,'original',true,false]);
+    console.log('PASS browser SQLite: card rename, lost settings alias, novel, memory, state and model');
+}
 
 // A new database connection must rebuild both kinds of source citations
 // and the chain of custody from the same branch, without event summaries.
