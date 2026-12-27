@@ -6,6 +6,23 @@ import {contextWindow} from '../lib/context-window.js';
 import {sourceHtml} from '../lib/model-settings.js';
 
 const scope='3'.repeat(64);
+test('整章按给定范围读取，保留无关键词的过渡、同号分段和真实缺口',t=>{
+    const sql=openNovels(':memory:');
+    t.after(()=>sql.close());
+    const text='第1章 起点\n码头告别。\n第2章 途中（一）\n一场雨。\n第2章 途中（二）\n船晚点了。\n第4章 抵达\n车站见面。\n第5章 后续\n不在这次范围内。';
+    sql.run({action:'import',scope,era:'D3',text});
+    const read=bounds=>sql.run({action:'read',scope,requests:[{
+        plot:'D3·001',title:'旅程',anchor:'码头',wholeChapters:true,bounds
+    }]}).results[0];
+    const result=read([1,4]);
+    assert.deepEqual(result.chapters.map(c=>c.chapter),[1,2,4]);
+    assert.match(result.chapters[1].body,/一场雨。\n船晚点了。/u);
+    assert.equal(result.era,'D3');
+    assert.equal(read([1,16]).rev,result.rev);
+    assert.throws(()=>read([1,17]));
+    assert.throws(()=>read([4,1]));
+    assert.throws(()=>read([1,2.5]));
+});
 const action='绿藤控制练习。',later='精神力测试开始。';
 const current={node:5,code:'D3·008#5',text:action},next={node:6,code:'D3·008#6',text:later};
 const chapter={plot:'D3·008',title:'05 天霜孤影铸零班（上）',section:'D3',nodes:[current,next]};
