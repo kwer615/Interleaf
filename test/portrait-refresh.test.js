@@ -3,6 +3,21 @@ import assert from 'node:assert/strict';
 import {connectBubbles,mountBubbles,avatarSources} from '../lib/portraits.js';
 
 const ctx={card:'四时长卷',era:'D2',name:'橘子'};
+test('一批气泡与资料头像共用卡的性转设置，下一次绘制读取新设置',()=>{
+    const pair={D2:{贝贝:{gbKey:'bb',avatar:'a'},'贝贝（女）':{avatar:'b'}}};
+    const person={name:'贝贝'};
+    const api={avatarPool:()=>[],avatarSource:()=>'',avatarVariants:{bb:true}};
+    const host={DouluoEraSwitch:{getGenderbend(){assert.fail('重复查询设置');}}};
+    const clear=connectBubbles(api,()=>ctx,()=>pair,host);
+    for(let i=0;i<236;i++){
+        assert.equal(api.avatarSource(person),'b');
+        assert.deepEqual(api.avatarPool(person),['b']);
+    }
+    api.avatarVariants={bb:false};
+    assert.equal(api.avatarSource(person),'a');
+    assert.equal(avatarSources({...ctx,...person},host,pair,{genderbends:{bb:true}})[0],'b');
+    clear();
+});
 const pack={D2:{橘子:{source:'remote',avatar:'local',gal:'local-v6'},珂珂:{avatar:'new'}}};
 test('本地包优先且保留远程备用，单张替换、清空和其他版本都正确',()=>{
     const api={avatarPool:p=>p.name==='珂珂'?[]:[p.avatar||'remote'],avatarSource:p=>p.avatar||'remote'};

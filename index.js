@@ -3,7 +3,7 @@ import {backupHtml,bindBackups} from './lib/backup-panel.js';
 import {copyReport,diagnosticText} from './lib/diagnostics.js';
 import {libraryPanel} from './lib/library-panel.js';
 import {bindCardTools} from './lib/card-module.js';
-import {replayPanel} from './lib/rebuild.js';
+import {replayPanel,replyFloors} from './lib/rebuild.js';
 import {assignmentsHtml,schemesHtml,sourceHtml,bindModels} from './lib/model-settings.js';
 import {templatePanel,bindTemplate} from './lib/template-panel.js';
 import {cardKey} from './lib/card-sync.js';
@@ -536,7 +536,7 @@ export function activate(){
         if(a==='stop')engine.stop();
         if(a==='retry'){
             if(!engine.enabled())return engine.fail(Error('当前聊天未启用'));
-            const i=context().chat.findLastIndex(m=>m.mes&&!m.is_hidden&&!m.is_system&&!m.is_user);
+            const i=replyFloors(context()).at(-1);
             if(i>=0&&confirm('将向已配置的模型请求本楼缺失的结果，继续？'))await engine.retry(i);
         }
         if(a?.startsWith('fill')&&confirm('只请求这个楼层缺少的结果，继续？')){
