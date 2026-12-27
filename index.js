@@ -11,6 +11,8 @@ import {inventoryHtml} from './lib/bag.js';
 import {loadProfiles,avatarCache,bubbleTarget,openAvatarModal,mountBubbles} from './lib/portraits.js';
 import {bindSheets,sheetPanel} from './lib/sheet-panel.js';
 import {mountPersonDialog} from './lib/person-dialog.js';
+import {bindStatusEditor} from './lib/status-editor.js';
+import {pencil} from './lib/status-controls.js';
 import {pageMemory,sectionNav,memoryGroup,branchPage,taskPage,worldPage} from './lib/sections.js';
 import {createEngine,labels} from './lib/engine.js';
 import {bindPreview,bindTailDeletion} from './lib/host-history.js';
@@ -172,10 +174,11 @@ export function activate(){
     const library=libraryPanel(pane,engine);
     const avatars=avatarCache(engine.avatars);
     let portraitVersion=0;
+    const statusEditor=bindStatusEditor(root,engine,ctl.signal,render);
     const pictures=()=>{
         const ctx=currentContext();
         const card=ctx?.characters?.[ctx?.characterId]?.name||ctx?.name2;
-        return {card,cardKey:cardKey(ctx||{}),scope:engine.current(),avatars,revision:avatars.revision+'-'+portraitVersion,
+        return {card,cardKey:cardKey(ctx||{}),scope:engine.current(),avatars,revision:avatars.revision+'-'+portraitVersion,editing:statusEditor.editing,
             era:engine.era(),spec:engine.template(),base:engine.template().base,floor:engine.data.active.at(-1)?.floor??0};
     };
     const refreshBubbles=mountBubbles(pictures,ctl.signal);
@@ -185,7 +188,7 @@ export function activate(){
         lastState='';
         refreshBubbles();
         if(dialog.open&&tab===2)render();
-        else sheet.refresh(engine.data,pictures());
+        else if(!statusEditor.drafting)sheet.refresh(engine.data,pictures());
     }
     function openPicture(target,button){
         openAvatarModal(root,{...pictures(),...target},button.querySelector('img')?.src,
@@ -204,7 +207,7 @@ export function activate(){
     const prepareTemplate=bindTemplate(pane,context,engine,ctl.signal,()=>{
         syncCard();
     });
-    dialog.addEventListener('close',sheet.close);
+    dialog.addEventListener('close',()=>{statusEditor.reset();sheet.close();});
     ensureQuickConfig(cfg);
     const quick=mountQuick({
         paw:$('#paw'),menu:$('#quick-menu'),bubble:$('#pet-progress'),engine,signal:ctl.signal,
@@ -214,6 +217,7 @@ export function activate(){
         dialog,header:$('header'),toggle:$('#frame-mode'),resizeHandle:$('#frame-resize'),
         config:cfg,save:engine.saved,signal:ctl.signal,onLayout:syncNavLayout,
         onEscape:()=>{
+            if(statusEditor.cancel())return true;
             if(!drawerOpen)return tab===7&&!library.leave();
             setDrawer(false,{restoreFocus:true});
             return true;
@@ -331,6 +335,7 @@ export function activate(){
     }
     function render(){
         indicators();
+        if(statusEditor.drafting)return;
         if(tab===1&&currentSection()==='重新总结'){
             if(pane.dataset.view!=='replay'){
                 pane.dataset.view='replay';
@@ -346,8 +351,9 @@ export function activate(){
         const section=currentSection();
         if(tab===2){
             const spec=engine.template();
-            content=section==='自定义'?sheetPanel(engine.workshop,d):section==='世界动态'?worldPage(d.active,engine.era(),d.events,d.state,spec):
-                section==='物品'?inventoryHtml(d.state,spec):stateHtml(d.state,section,context().name1,spec.version===2?spec:spec.base,d.active);
+            const editing=statusEditor.editing;
+            content=section==='自定义'?sheetPanel(engine.workshop,d,editing):section==='世界动态'?worldPage(d.active,engine.era(),d.events,d.state,spec,editing):
+                section==='物品'?inventoryHtml(d.state,spec,editing):stateHtml(d.state,section,context().name1,spec.version===2?spec:spec.base,d.active,editing);
         }
         if(tab===3)content=branchPage(rows,active,section,engine.enabled(),count);
         if(tab===4)content=section==='本轮注入'?
@@ -358,7 +364,9 @@ export function activate(){
         if(tab===6)content=settings();
         if(tab===8)content=logPage(engine.log.list(section));
 
-        const markup=(tab===0?'':'<h2>'+html(pages[tab][0])+'</h2>')+sectionNav(tab,section)+content;
+        const title=tab===0?'':'<h2>'+html(pages[tab][0])+'</h2>';
+        const heading=tab===2?'<div class="state-heading">'+title+pencil(statusEditor.editing)+'</div>':title;
+        const markup=heading+sectionNav(tab,section)+content;
         // A task update shouldn't collapse a profile or reset where the reader stopped.
         const view=JSON.stringify([tab,section]);
         const floor=d.active.at(-1)?.floor??0;
@@ -387,6 +395,7 @@ export function activate(){
     }
     function page(i,{focusMain=false}={}){
         if(!Number.isInteger(i)||i<0||i>=pages.length)return;
+        if(i!==2)statusEditor.reset();
         navigation.select(i);
         tab=navigation.tab;count=36;
         if(drawerOpen)setDrawer(false,{restoreFocus:false});
@@ -680,7 +689,7 @@ export function activate(){
         draw.reset?.();
         sheet.close();
         root.querySelector('.avatar-modal')?.close();
-        engine.reset();search='';lastState='';
+        statusEditor.reset();engine.reset();search='';lastState='';
         if(dialog.open&&tab!==6&&(tab!==7||!library.dirty))page(navigation.tab);
         if(k==='CHAT_CHANGED'){
             scopeChanged();

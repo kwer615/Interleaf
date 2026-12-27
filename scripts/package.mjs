@@ -66,6 +66,8 @@ for (const file of [
     'lib/novel-store.js',
     'lib/novel-query.js',
     'lib/provider-service.js',
+    'lib/provider-errors.js',
+    'lib/rank-retry.js',
     'lib/rank-service.js',
     'lib/id.js',
     'lib/avatar-url.js',

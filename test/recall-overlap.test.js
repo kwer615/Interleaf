@@ -20,6 +20,18 @@ const entry = (id, quote, kind = '亲历') => ({
 const prior = entry('E2-0', old);
 const main = entry('E2-1', fact, '约定');
 const raw = (id, quote) => ({ ...entry(id, quote), passage: true });
+test('整段入选时，不能用提问中的人名替换已经选中的答案', () => {
+    const quote = '门牌背面刻的是蓝鲸和一弯月。\n我问修钟铺的林师傅，林师傅摆了摆手。';
+    const row = { ...raw('P2-1', quote), offset: 0, semantic: true, background: true };
+    const index = { byId: new Map([[row.id, row]]), events: [] };
+    const chat = [{}, {}, { mes: quote }];
+    for (const pick of [{ id: row.id }, { id: row.id, focus: '背后的图样' }]) {
+        const text = materialize({ picks: [pick] }, index, chat, '修钟铺的林师傅看到了什么图案？').join('\n');
+        assert.match(text, /蓝鲸和一弯月/);
+    }
+    chat[2].mes = '旧记录已换掉。';
+    assert.deepEqual(materialize({ picks: [{ id: row.id }] }, index, chat, '修钟铺的林师傅'), []);
+});
 function run(events, rows, focus, mes = part, tail = '') {
     const chat = [{}, {}, { mes }, {}, { mes: tail }];
     const index = { events, byId: new Map(rows.map((x) => [x.id, x])) };

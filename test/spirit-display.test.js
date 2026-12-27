@@ -22,7 +22,8 @@ test('Twin souls own distinct first rings and one ring can have multiple detaile
     assert.deepEqual(groups.map(x=>[x.name,x.rings.map(r=>r.years),x.skills.map(s=>s.skill)]),
         [['花藤',['1000000'],['落英','引枝']],['水波',['100000'],['分浪']]]);
     const html=personSheet(roster(rows)[0]);
-    assert.equal((html.match(/<svg/g)||[]).length,2);
+    assert.equal((html.match(/<span class="dl-ring-totem"[^>]*>\s*<svg/g)||[]).length,2);
+    assert.equal((html.match(/data-state-toggle/g)||[]).length,1);
     assert.equal((html.match(/<li>/g)||[]).length,3);
     assert.match(html,/花藤.*第一魂环.*伸手。挡开飞石。近身.*水波/);
     assert.doesNotMatch(html,/第一环|<span>(发动|效果|限制)<\/span>/);
