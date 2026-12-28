@@ -16,6 +16,7 @@ import {pencil} from './lib/status-controls.js';
 import {pageMemory,sectionNav,memoryGroup,branchPage,taskPage,worldPage} from './lib/sections.js';
 import {createEngine,labels} from './lib/engine.js';
 import {bindPreview,bindTailDeletion} from './lib/host-history.js';
+import {bindChatPages,pageSize} from './lib/chat-pages.js';
 import {mountPet} from './lib/pet.js';
 import {normalizeTheme,resolveTheme,toggleTheme,themeToggleMeta} from './lib/theme.js';
 import {mountQuick,ensureQuickConfig,normalizeQuickConfig,addQuickItem,removeQuickItem,moveQuickItem,quickSettingsHtml} from './lib/quick.js';
@@ -302,6 +303,8 @@ export function activate(){
         const appearance=themePicker+'<div id="quick-settings" class="quick-settings">'+quickSettingsHtml(cfg.quick)+'</div>'+
             '<div class="form pet-form"><label class="field"><span>大小</span><input type="range" min="52" max="148" name="size" value="'+Number(cfg.size)+'"></label>'+
             '<label class="field"><span>任务气泡</span><select name="progress">'+option('off',progressMode,'关闭')+option('small',progressMode,'小')+option('standard',progressMode,'标准')+'</select></label>'+
+            '<label class="field full"><span>聊天页常驻消息</span><select name="pageSize">'+
+            [10,20,40,0].map(n=>option(n,pageSize(cfg),n?'最近 '+n+' 条':'跟随酒馆')).join('')+'</select></label>'+
             '<label class="check full"><input name="still" type="checkbox" '+(cfg.still?'checked':'')+'>静止模式</label></div>';
         const form=(id,content)=>'<form class="settings-group" id="'+id+'">'+content+
             '<div class="actions settings-submit"><button class="action primary" type="submit">保存设置</button><output></output></div></form>';
@@ -613,6 +616,8 @@ export function activate(){
         }else{
             cfg.still=data.has('still');
             cfg.progress=normalizeProgressMode(data.get('progress'));
+            cfg.pageSize=Number(data.get('pageSize'));
+            refreshPages();
             saveTheme(data.get('theme'));
             draw(true);
         }
@@ -671,6 +676,7 @@ export function activate(){
         await Promise.all([engine.refresh(),engine.secretsReady]);
         if(ctl.signal.aborted||version!==connection||scope!==engine.current())return;
         if(engine.ensureAutoEnable())refreshPreview?.();
+        refreshPages();
         await engine.recover();
     }
     bindCardEvents(window,syncCard,ctl.signal);
@@ -681,6 +687,7 @@ export function activate(){
         bus.on(types[key],handler);
         ctl.signal.addEventListener('abort',()=>bus.removeListener(types[key],handler),{once:true});
     };
+    const refreshPages=bindChatPages(document,context,engine,on,ctl.signal);
     for(const event of ['MESSAGE_SENT','MESSAGE_RECEIVED','GENERATION_STARTED'])on(event,()=>syncCard());
     on('STREAM_TOKEN_RECEIVED',engine.stream);
     on('MESSAGE_RECEIVED',engine.receive);
