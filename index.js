@@ -680,6 +680,10 @@ export function activate(){
         await engine.recover();
     }
     bindCardEvents(window,syncCard,ctl.signal);
+    window.addEventListener('st-story-core:identity-changed',()=>{
+        portraitVersion++;
+        engine.refreshIdentity().catch(engine.fail);
+    },{signal:ctl.signal});
     const {eventSource:bus,eventTypes:types}=context();
     const on=(key,f)=>{
         if(!types[key])return;
