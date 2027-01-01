@@ -194,6 +194,9 @@ test('服务端分开校验原句和章节格式，混排不压掉八条旧事�
     const result = await request({});
     assert.equal(result.selected.filter((x) => x.startsWith('E')).length, 8);
     assert.equal(result.selected.filter((x) => x.startsWith('P')).length, 4);
+    assert.equal(result.leads.length, 2);
+    assert.ok(result.leads.every(id => id.startsWith('P') && !result.selected.includes(id)));
+    assert.equal(new Set([...result.selected, ...result.leads]).size, 14);
     await assert.rejects(request({ source: 'novel' }), TypeError);
     for (const id of ['P2-1', 'P-2-1-0', 'P2-0-4', 'P2-1-0x', 'P0-1-2'])
         await assert.rejects(request({ documents: [{ id, text: quote }] }), TypeError);

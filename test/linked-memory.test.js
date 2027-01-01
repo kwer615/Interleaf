@@ -39,6 +39,27 @@ test('别名来自当前卡明确声明，通用物品和人物共用一套查�
     assert.equal(memoryNames(rows,[{type:'人物',name:'小雪团',field:'在场',value:'是'}]).resolve('小雪团'),'小雪团');
 });
 
+test('同一起点的不同后续都可召回，选中一件后不能倒回起点再把另一件当成本件的进展',()=>{
+    const start=item(2,'林冬把相机和录音机一起托付给阿书。');
+    const left=link(item(30,'录音机换了新磁头。'),start);
+    const right=link(item(36,'相机放进了展柜。'),start);
+    const done=link(item(48,'展柜交给北站的工作人员保管。'),right);
+    const sendBack=link(item(70,'录音机已由阿书寄回青田镇。'),left);
+    const all=[start,left,right,done,sendBack];
+    const graph=eventLinks(all);
+    assert.ok(graph.related(right.id).includes(sendBack),'召回仍可查到同源另一支');
+    const index={events:all, byId:new Map(all.map(e=>[e.id,e])),roster:[]};
+    const render=(...rows)=>materialize({picks:rows.map(r=>({id:r.id}))},index,scene(all),'展品现在归谁保管？').join('\n');
+    for(const text of [render(right),render(done)]){
+        for(const e of [start,right,done])assert.ok(text.includes(e.quote),text);
+        for(const e of [left,sendBack])assert.ok(!text.includes(e.quote),text);
+    }
+    for(const text of [render(right,left),render(start)])
+        for(const e of all)assert.ok(text.includes(e.quote),text);
+    const both=render(sendBack,done);
+    assert.equal(both.split(start.quote).length,2);
+});
+
 test('旧存档没有关联字段，称呼能找到后续候选，同名不强行补进正文',()=>{
     const historical=item(10,'林冬退掉了预订。');
     const rows=[promise,historical,...Array.from({length:60},(_,i)=>item(i+12,'天气真好。',{people:['曹瑞']}))];

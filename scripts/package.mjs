@@ -83,5 +83,5 @@ fs.writeFileSync(
     JSON.stringify({ name, type, version, private: true, main: 'server/index.mjs' }, null, 2) + '\n',
     { flag: 'wx' }
 );
-for (const f of ['README.md', 'templates/通用.json']) copy(f);
+for (const f of ['README.md', 'MIRA.md', 'templates/通用.json']) copy(f);
 console.log('安装包目录已生成', dest);

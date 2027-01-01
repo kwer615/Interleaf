@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { candidates, followup } from '../lib/recall.js';
+import { directoryFor } from '../lib/recall-menu.js';
 import { selectorHistory } from '../lib/selector-context.js';
 
 const event = (floor, title, quote = title) => ({
@@ -34,6 +35,31 @@ test('几千楼后即使目录很小，最早一楼仍然有可展开的入口',
     const more = followup({ picks: [{ id: group.id, focus: '桅灯下的旧编号' }] }, idx,
         [{}, { mes: rows[0].quote }], '查这份旧标本', { rows });
     assert.match(more.directory.join(' '), /左上角抄着桅灯下的旧编号/);
+});
+
+test('选中回目又追查另一问，先看实际展示的题头，宽泛的搜索不可占满二次阅读',()=>{
+    const rows=Array.from({length:38},(_,i)=>event(i+1,'今天的天气和明天的天气'+i+'。'));
+    rows[1]=event(2,'师傅找到旧泵的故障','密封圈裂开了，水沿着管子往外漏。');
+    rows[21]=event(22,'师傅接过工具以后','她把那截旧管子交给了白发店主。');
+    for(const row of rows) row.label=row.title+' '+row.quote;
+    const chat=[{},...rows.map(r=>({mes:r.quote}))];
+    const index=directoryFor([], [rows[1],rows[21],...rows.filter(r=>![2,22].includes(r.floor))]
+        .map(row=>({row,score:0})),[],[],760);
+    const selected={picks:[{id:'C0'},{id:'C1'}],search:'今天的天气'};
+    assert.ok(index.directory.join(' ').includes(rows[1].title));
+    assert.ok(index.directory.join(' ').includes(rows[21].title));
+    const lookup=(restrict)=>followup(selected,index,chat,'那次最后漏水是怎么回事，今天的天气呢？',{rows},
+        [],()=>rows.slice(2).filter(r=>r.floor!==22),rows.slice(4,11),restrict);
+    const checked=lookup();
+    assert.ok(checked.directory.some(l=>l.includes(rows[1].quote)));
+    assert.ok(checked.directory.some(l=>l.includes(rows[21].quote)));
+    assert.ok(checked.selection.length<=20);
+    assert.deepEqual(checked.accept({picks:[]}).picks,[]);
+    assert.deepEqual(checked.accept({picks:[{id:'E2'},{id:'E22'}]}).picks,[{id:'E2'},{id:'E22'}]);
+    const scoped=lookup(row=>row.id==='E2'?[]:[row]);
+    assert.ok(!scoped.directory.some(l=>l.includes(rows[1].quote)));
+    chat[2].mes='店主走开了。';
+    assert.ok(!lookup().directory.some(l=>l.includes(rows[1].quote)));
 });
 
 test('压缩给召回用的前情时，中段触发句和玩家原话保留原样，前后不相接', () => {

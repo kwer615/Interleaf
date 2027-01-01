@@ -52,6 +52,20 @@ test('单段指向明确时，玩家随口用过的相同字词不应带出别�
     assert.match(all, /停电/);
     assert.match(all, /风筝/);
 });
+test('完整原话只在一段出现时优先选该段，另一段出现相同短词不影响；有歧义时保留原文', () => {
+    const short = '她把包裹推回去。“不用了。”';
+    const behind = '收工后老陈带了把梯子回去，隔壁商店的灯又坏了。';
+    const msg = behind + '\n' + short;
+    const row = { ...raw('P2-1', msg), offset: 0 };
+    assert.ok(run([], [row], short, msg).includes(short));
+    assert.ok(!run([], [row], short, msg).includes(behind));
+    assert.ok(run([], [row], '回去', msg).includes(behind));
+    assert.ok(run([], [row], '回去', msg).includes(short));
+    assert.ok(run([], [row], '不存在的答案', msg).includes(short));
+    const again = msg + '\n' + short;
+    assert.ok(run([], [{...row, quote: again}], short, again).includes(behind));
+});
+
 test('事件和跨行引文同时被选中时，只合并指向同一件事的原话', () => {
     const a = raw('P2-1', part);
     const next = {
@@ -159,4 +173,45 @@ test('同一位置追查得到更明确的线索，原来的短提示不覆盖�
     const out = materialize(result, index, chat, '再看看。').join('\n');
     assert.match(out, /紫色风筝/);
     assert.doesNotMatch(out, /水库/);
+});
+
+test('已经看完并且要求展开的原话，不因另一种窗口编号再核对一遍。新词、异处和未展开的细节仍要查', () => {
+    const text = '开门声响了。' + fact + '柜子里还藏着一只金盒。' + fact;
+    const r = { ...raw('P2-1-6', fact), offset: text.indexOf(fact) };
+    const wide = { ...raw('P2-1', text.slice(0, text.lastIndexOf(fact))), offset: 0 };
+    const other = { ...r, id:'P2-1-99', offset: text.lastIndexOf(fact) };
+    const chat = [{}, {}, { mes:text }];
+    const index = { events: [], byId: new Map([[r.id,r]]), quoted:new Set([r.id]) };
+    const search = (rows, words='紫色风筝 修理店', original=true) =>
+        followup({ picks: [{ id:r.id, original }], search:words }, index, chat, '去店里。', { rows: [] }, [], () => rows);
+    assert.equal(search([r]),undefined);
+    assert.equal(search([wide]),undefined);
+    assert.ok(search([wide], '金盒'));
+    assert.ok(search([wide], '紫色风筝',false));
+    assert.ok(search([other]));
+    assert.ok(search([wide,other]));
+    index.events.push({...main, id:'E2-1', quote:'柜子里还藏着一只金盒。',offset:text.indexOf('柜子')});
+    assert.ok(search([wide]));
+    index.quoted.clear();
+    assert.ok(search([r]));
+});
+
+test('无换行的长段按唯一整句取原话，关键词、重复原句、短回答和否定句均保留语境', () => {
+    const prefix = '他低头核对着清单。'.repeat(27);
+    const line = '“附页里还有一张带铅印的当票。”';
+    const tail = '外面又有人敲了两次门。';
+    function render(text, focus, original = false) {
+        const row = { ...raw('P2-1', text), offset: 0 };
+        return materialize({ picks: [{ id: row.id, focus, original }] },
+            { byId: new Map([[row.id, row]]), events: [] }, [{}, {}, {mes: text}], '再看看。').join('\n');
+    }
+    const msg = prefix + line + tail;
+    assert.ok(render(msg, line).includes(line));
+    assert.doesNotMatch(render(msg, line), /清单|敲了两次门/);
+    assert.ok(render(msg, line, true).includes(tail));
+    for (const focus of ['', '当票', '带铅印的当票。', '并不存在的原文。']) assert.ok(render(msg, focus).includes(msg));
+    assert.ok(render(msg + line, line).includes(tail));
+    assert.ok(render(line + tail, line).includes(tail));
+    const negative = prefix + '他并没有把证件交给对方。' + tail;
+    assert.ok(render(negative, '把证件交给对方。').includes(negative));
 });

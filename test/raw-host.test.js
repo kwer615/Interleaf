@@ -21,12 +21,16 @@ test('建索引时保存新楼，下一批只按最新分支补齐，不继续�
     }
     for (let i = 1; i <= 34; i++) add('第' + i + '处的旧记录。');
     const submitted = [];
+    const started = Promise.withResolvers();
     let unblock;
     const waiting = new Promise((done) => (unblock = done));
     const client = searchClient(
         async (body) => {
             submitted.push(body.documents.map((d) => d.id));
-            if (submitted.length === 1) await waiting;
+            if (submitted.length === 1) {
+                started.resolve();
+                await waiting;
+            }
             return { stats: { indexed: body.documents.length } };
         },
         () => {}
@@ -37,7 +41,7 @@ test('建索引时保存新楼，下一批只按最新分支补齐，不继续�
         return client.prepare({ vector: true, key: 'mock' }, data.scope, archive.evidence(data, chat, allow));
     }
     const first = prepare();
-    await tick();
+    await started.promise;
     add('仅在临时分支出现。');
     const second = prepare();
     await tick();
@@ -69,19 +73,21 @@ test('模拟宿主无记忆记录只有状态，开启后自动补建，下一�
     store.write({ ...line.turns.at(-1), version: 0, delta: { changes: [] } });
     const submits = [],
         menus = [];
+    const indexed = Promise.withResolvers();
     t.mock.method(globalThis, 'fetch', async (url, opt) => {
         const body = JSON.parse(opt.body);
         if (url.endsWith('/read')) return Response.json(store.read(body.scope));
         if (url.endsWith('/secrets')) return Response.json({ secrets: {} });
         if (url.endsWith('/library')) return Response.json({ items: [], books: [], rev: 0 });
-        if (url.endsWith('/retrieve'))
-            return Response.json(
-                await retrieve(store, body, opt.signal, async (route, payload) => {
-                    assert.equal(route, 'embeddings');
-                    submits.push(payload.input);
-                    return { data: payload.input.map((text, index) => ({ index, embedding: [0, 1] })) };
-                })
-            );
+        if (url.endsWith('/retrieve')) {
+            const result = await retrieve(store, body, opt.signal, async (route, payload) => {
+                assert.equal(route, 'embeddings');
+                submits.push(payload.input);
+                return { data: payload.input.map((text, index) => ({ index, embedding: [0, 1] })) };
+            });
+            if (body.warm) indexed.resolve(result.stats?.indexed);
+            return Response.json(result);
+        }
         throw Error('unexpected mock request');
     });
     const engine = createEngine(
@@ -105,7 +111,10 @@ test('模拟宿主无记忆记录只有状态，开启后自动补建，下一�
     await tick();
     assert.equal(submits.length, 0);
     assert.equal(engine.setRaw(engine.current(), true), true);
-    for (let i = 0; !submits.length && i < 30; i++) await tick();
+    // setImmediate can run many times before the digest worker completes.
+    // Wait for the automatic warm request itself, not a guessed tick count.
+    assert.equal(await indexed.promise, 1);
+    await tick();
     assert.deepEqual(submits, [[source]]);
     const query = '我摩挲着腕上的饰品。';
     for (const s of ['钟声远去。', '过了几天。', '清早开始下雨。'])

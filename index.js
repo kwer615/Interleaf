@@ -13,7 +13,7 @@ import {bindSheets,sheetPanel} from './lib/sheet-panel.js';
 import {mountPersonDialog} from './lib/person-dialog.js';
 import {bindStatusEditor} from './lib/status-editor.js';
 import {pencil} from './lib/status-controls.js';
-import {pageMemory,sectionNav,memoryGroup,branchPage,taskPage,worldPage} from './lib/sections.js';
+import {pageMemory,sectionNav,memoryGroup,branchPage,taskPage,worldPage,pendingView} from './lib/sections.js';
 import {createEngine,labels} from './lib/engine.js';
 import {bindPreview,bindTailDeletion} from './lib/host-history.js';
 import {bindChatPages,pageSize} from './lib/chat-pages.js';
@@ -264,10 +264,11 @@ export function activate(){
     function eventsView(){
         const kind=currentSection();
         const list=allEvents().filter(e=>(kind==='全部'||kind===memoryGroup(e.kind))&&[
-            e.place,e.title,e.summary,e.kind,e.floor,
+            e.place,e.title,e.summary,e.quote,e.kind,e.floor,e.happenedAt??e.recordedAt,
             ...(Array.isArray(e.people)?e.people:[]),...(Array.isArray(e.knownBy)?e.knownBy:[])
         ].join(' ').includes(search.trim())).reverse();
-        return '<div class="result-count"><small>'+(list.length?list.length+' 件事':search.trim()?'没有匹配的记忆':'暂无记忆')+'</small></div>'+list.slice(0,count).map(e=>{
+        const questions=kind==='全部'||kind==='其他'?pendingView(engine.data.active||[],search.trim()):'';
+        return questions+'<div class="result-count"><small>'+(list.length?list.length+' 件事':questions?'':search.trim()?'没有匹配的记忆':'暂无记忆')+'</small></div>'+list.slice(0,count).map(e=>{
             const line=segments(context().chat[e.floor]?.mes)[e.part-1]?.text;
             const people=Array.isArray(e.people)?e.people:[],knownBy=Array.isArray(e.knownBy)?e.knownBy:[];
             const shared=knownBy.length===people.length&&knownBy.every(name=>people.includes(name));
@@ -277,7 +278,7 @@ export function activate(){
                 '<div class="memory-head"><span class="floor-no">#'+html(String(e.floor))+'</span><b class="wrap">'+html(e.title)+'</b>'+tag(e.kind+(e.inactive?' · 已失效':''))+'</div>'+
                 (e.summary&&e.summary!==e.title?'<p class="wrap">'+html(e.summary)+'</p>':'')+
                 (e.clarification?'<p class="wrap">后续 · #'+html(String(e.clarification.floor))+'　'+html(e.clarification.quote)+'</p>':'')+
-                '<small class="memory-context wrap">'+[html(e.place),parties,audience,e.correctedAt?'已修正 · #'+html(String(e.correctedAt)):''].filter(Boolean).join('　')+'</small>'+
+                '<small class="memory-context wrap">'+[html(e.happenedAt),html(e.place),parties,audience,e.correctedAt?'已修正 · #'+html(String(e.correctedAt)):''].filter(Boolean).join('　')+'</small>'+
                 '<details class="source-details memory-editor" data-event="'+html(e.id)+'"><summary>原文与修正'+(e.revisions?' · 查看改动':'')+'</summary><p class="wrap">'+html(line?.includes(e.quote)?line:'当前回复已改变')+'</p></details></article>';
         }).join('')+(list.length>count?'<div class="actions">'+act('more','查看更多')+'</div>':'');
     }
@@ -484,10 +485,10 @@ export function activate(){
         if(button.dataset.removeWorld!==undefined){
             e.preventDefault();e.stopPropagation();
             const floor=Number(button.dataset.removeWorld);
-            const {worldPerson:person,worldThread:thread}=button.dataset;
+            const {worldPerson:person,worldThread:thread,planId}=button.dataset;
             if(!confirm('从当前分支删除这条动向及其此前进展？'))return;
             button.disabled=true;
-            try{await engine.removeWorld({floor,person,thread});lastState='';render();}
+            try{await engine.removeWorld({floor,person,thread,planId});lastState='';render();}
             catch(err){engine.fail(err);}
             finally{button.disabled=false;}
             return;
@@ -546,7 +547,7 @@ export function activate(){
             button.disabled=true;
             try{await engine.retry(Number(a.slice(4)));}finally{if(dialog.open&&tab===3)render();}
         }
-        if(a?.startsWith('fix')&&confirm('重新请求总结模型。核对成功后会替换这楼的事件，不改当前状态。')){
+        if(a?.startsWith('fix')&&confirm('重新核对此楼记忆？核对成功后会替换这楼的事件，保留当前状态。')){
             await engine.retry(Number(a.slice(3)),true);render();
         }
     });

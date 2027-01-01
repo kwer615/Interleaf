@@ -8,6 +8,25 @@ import {searchClient} from '../lib/retrieval.js';
 const event={title:'碰头',summary:'在塔下集合',quote:'明早塔下集合。',place:'塔下',part:1,kind:'约定',people:['小周'],knownBy:[]};
 const rows=()=>[{floor:2,id:'a',memory:{events:[event]}},{floor:4,id:'b',memory:{events:[],edits:[]}}];
 const path=new Map([[2,'a'],[4,'b']]);
+
+test('只记原句时可直接修改地点和知情人，目录与最终正文不重复显示原句',()=>{
+    const data=rows();
+    data[0].memory=memoryResult({mira:"record pact #1'明早塔下集合。'"},[{id:1,text:event.quote}]);
+    const original=project(data,path).events[0];
+    const first=candidates([original],[],'塔下','',[]);
+    assert.equal(first.directory.join('\n').split(event.quote).length,2);
+    const changes=manualEdit(original,'save',{title:original.title,place:'灯塔下',knownBy:'陈晓',summary:''});
+    data[1].memory.edits.push(changes);
+    const {events}=project(data,path);
+    assert.equal(events[0].summary,'');
+    assert.equal(events[0].place,'灯塔下');
+    assert.deepEqual(events[0].knownBy,['陈晓']);
+    const chat=[{},{},{mes:event.quote}];
+    const sent=materialize({picks:[{id:original.id}]},candidates(events,[],'塔下','',[]),chat,'塔下').join('\n');
+    assert.equal(sent.split(event.quote).length,2);
+    assert.match(sent,/灯塔下/);
+    assert.match(sent,/陈晓/);
+});
 test('Branch-local manual changes, reversible exclusion and automatic repair rollback',()=>{
     const data=rows(),current=()=>project(data,path),edits=data[1].memory.edits;
     const modify=(op,patch)=>edits.push(manualEdit(current().events[0]||current().archived[0],op,patch));

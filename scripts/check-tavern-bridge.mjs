@@ -41,12 +41,14 @@ app.get('/fixture/v1/models',(req,res)=>{
 });
 app.post('/fixture/v1/chat/completions',(req,res)=>{
     hits.push({path:req.path,auth:req.headers.authorization,body:req.body});
-    if(!req.body.stream)return res.json({choices:[{message:{content:'{"picks":[]}'},finish_reason:'stop'}]});
+    const joint=req.body.model==='joint-writer';
+    const reply=JSON.stringify(joint?{journal:['+ -','= 场景 | 时间 | 明日','> -']}:{picks:[]});
+    if(!req.body.stream)return res.json({choices:[{message:{content:reply},finish_reason:'stop'}]});
     res.set('content-type','text/event-stream');
     const emit=choice=>res.write('data: '+JSON.stringify({choices:[choice]})+'\n\n');
     emit({delta:{tool_calls:[{index:0,id:'id',type:'function',function:{name:'kmiao_reply',arguments:'{"game_content":'}}]}});
     setTimeout(()=>{
-        emit({delta:{tool_calls:[{index:0,function:{arguments:JSON.stringify('{"picks":[]}')+'}'}}]},finish_reason:'tool_calls'});
+        emit({delta:{tool_calls:[{index:0,function:{arguments:JSON.stringify(reply)+'}'}}]},finish_reason:'tool_calls'});
         res.end('data: [DONE]\n\n');
     },20);
 });
@@ -82,7 +84,16 @@ try {
     await fetch(prepared.url,{...prepared.options,signal});
     assert.deepEqual(hits[3].body,specs);
     assert.ok(!hits[3].auth);
-    console.log('PASS /status, /generate, stream tool, JSON, provider fields, key isolation');
+    for(const options of [cfg,{...cfg,toolMode:'json',stream:false}]){
+        const result=await request('joint',{...options,model:'joint-writer'},token,{
+            parts:[{id:1,text:'次日风停了。'}],tasks:['memory','delta','world']
+        },signal,undefined,ctx);
+        assert.deepEqual(result.journal,['+ -','= 场景 | 时间 | 明日','> -']);
+    }
+    assert.equal(hits.length,6);
+    assert.equal(hits[4].body.tool_choice,'required');
+    assert.equal(hits[5].body.tools,undefined);
+    console.log('PASS /status, /generate, stream tool, JSON, joint and recall, provider fields, key isolation');
     const scope='a'.repeat(64);
     const api=async(action,data)=>{
         const resp=await fetch('/api/plugins/st-story-core/'+action,{method:'POST',headers:ctx().getRequestHeaders(),signal,body:JSON.stringify(data)});

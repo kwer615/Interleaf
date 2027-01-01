@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { passageMemory } from '../lib/passage-memory.js';
+import { playerIndex } from '../lib/player-memory.js';
 import { materialize, followup } from '../lib/recall.js';
 import { lineage, memoryResult, segments, summarizeTurn } from '../lib/ledger.js';
 import { readTurn } from '../lib/turn-recall.js';
@@ -289,4 +290,75 @@ test('按卡组装每个渠道的指令，卡片补充、物品和约定检查�
             assert.equal(prompt.includes('playerNotes'), role === 'memory');
             if (base === 'generic') assert.doesNotMatch(prompt, /魂技|魂环|剧情章节|纪元/);
         }
+});
+
+test('模型只截了引号里的话时，按原输入核对它标的听者，不把话题人物当听者', async () => {
+    const quote = '小秋的那支笔带来了么？';
+    for (const text of ['我在外面等了一会儿，问谢明：“'+quote+'”','我对谢明说：「'+quote+'」',
+        '我向谢明打听：『'+quote+'』', '我问谢明: "'+quote+'"']) {
+        const { find } = await fixture(text, [{ kind:'说话', quote, heardBy:['谢明','小秋','谢','无关的人'] }]);
+        const line = find('那支笔').find(r => r.quote === quote);
+        assert.deepEqual(line?.heardBy, ['谢明'], text);
+    }
+});
+test('没有明确对象、引号外是另一句、只有内心话或者没有标记，均不能自动增加听者', async () => {
+    const quote = '小秋把小锤带来了？';
+    for (const [prefix, names] of [['谢明走了。我想：“',['谢明','小秋']], ['我没有问谢明：“',['谢明']],
+        ['我问谢明：“',[]], ['我问谢明：“',['谢','小秋']], ['路过谢明，我喊道：“',['谢明']]]) {
+        const { find } = await fixture(prefix + quote + '”', [{kind:'说话',quote,heardBy:names}]);
+        assert.deepEqual(find('小锤').find(r=>r.quote === quote)?.heardBy, [], prefix);
+    }
+});
+
+test('人物全名只取自核实过的听者，重复出现、隐藏、恢复与分支清空保持一致', async () => {
+    const line = '我问叶明月：“夏林音也来了吗？”';
+    const chat = [{ mes: '序言。' }, user(line), { mes: '她摇头。' }, user(line), { mes: '她点头。' }];
+    const flow = await lineage({ chat, name2: '车站', chatId: '听者' });
+    const active = flow.turns.slice(1).map(t => ({
+        ...t,
+        memory: {
+            playerNotes: [{ start: line.indexOf('夏'), end: line.length - 1, kind: '说话', heardBy: ['叶明月', '夏林音'] }],
+        },
+    }));
+    const index = playerIndex(s => s);
+    function refresh(expected) {
+        index.sync({ ...flow, active }, chat, new Set());
+        assert.deepEqual([...index.spellings()], expected);
+    }
+    refresh(['叶明月']);
+    refresh(['叶明月']);
+    chat[1].is_hidden = true;
+    refresh(['叶明月']);
+    chat[4].is_hidden = true;
+    refresh([]);
+    chat[4].is_hidden = false;
+    refresh(['叶明月']);
+    chat[3].mes = line.replace('叶明月', '何小雨');
+    refresh([]);
+    chat[1].is_hidden = false;
+    refresh(['叶明月']);
+    index.clear();
+    assert.deepEqual([...index.spellings()], []);
+});
+
+test('玩家原话的联想不从隔开的两句话凑完整动作，编号不得截短', async () => {
+    const { find } = await fixture(first, [{ ...note, cues: ['将画册交给画家', '取包号码C-415'] }]);
+    assert.ok(find('她将画册轻轻交给画家。').some(r => r.signal));
+    assert.ok(find('取包号码C-415。').some(r => r.signal));
+    assert.equal(find('她将画册放在桌上。管家把包交给画家。').length, 0);
+    assert.equal(find('取包号码C-4150。').length, 0);
+});
+
+test('inputPins 将句末右引号留在该句内，不再切出孤立引号开头的新编号，且支持 64 字以内 cues', async () => {
+    const { inputPins, playerNotes } = await import('../lib/player-memory.js');
+    const text = '我先约她坐下，只问一句：“要是路上有人冒充，你怎么辨？”我想等听完再决定。';
+    const entries = [...inputPins(text).entries()];
+    assert.deepEqual(entries, [
+        ['I1', '我先约她坐下，只问一句：“要是路上有人冒充，你怎么辨？”'],
+        ['I2', '我想等听完再决定。'],
+    ]);
+    const cue = '把当年旧信里的收据拿出来核对一下是不是同一张泛黄联单';
+    assert.ok(cue.length <= 64);
+    const parsed = playerNotes([{ kind: '行动', quote: '我想等听完再决定。', cues: [cue] }], text);
+    assert.deepEqual(parsed[0].cues, [cue]);
 });

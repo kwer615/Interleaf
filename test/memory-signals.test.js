@@ -324,3 +324,41 @@ test('明确追查也不会把没有引文的联想词当作原话', async () =>
     await sync();
     assert.deepEqual(archive.trace('旋转戒指', data, chat), []);
 });
+
+test('联想能容纳插入的语气和说明，动作对象、数量、完整编号得对上', async () => {
+    const { row, sync, hits } = fixture();
+    const pairs = [
+        ['拿回寄存的书包', '我拿回了寄存的蓝书包。', '他拿回寄存的雨伞。'],
+        ['热水瓶倒满', '把热水瓶重新倒满。', '热水瓶倒空了。'],
+        ['核对柜号A-31', '再核对一遍柜号A-31。', '核对柜号A-312。'],
+        ['重数十五枚', '重数了十五枚。', '重数二十五枚。'],
+        ['寻到蓝色房门', '寻到蓝色的房门。', '他寻到蓝色围巾。那边房门开着。'],
+    ];
+    for (const [cue, agree, different] of pairs) {
+        row.memory = { events: [], signals: [{ ...signal, cues: [cue] }] };
+        await sync();
+        assert.deepEqual(hits(agree).map(x => x.quote), [quote], agree);
+        assert.deepEqual(hits(different), [], different);
+    }
+});
+
+test('追查一个完整编号不能选中更长的编号，也不从两种猜想各借一个字', async () => {
+    const { row, sync, data, chat, archive } = fixture();
+    row.memory = { events: [], signals: [{ ...signal, cues: ['送走白鹅','修好手表','报出BA-481'] }] };
+    await sync();
+    assert.ok(archive.trace('BA-481', data, chat).some(x => x.quote === quote));
+    assert.deepEqual(archive.trace('BA-48', data, chat).filter(x => x.quote === quote), []);
+    assert.deepEqual(archive.trace('鹅表', data, chat), []);
+});
+
+test('超过 32 字但未满 64 字的长场合跨越旧窗口边界仍能触发，超过 64 字仍过滤', async () => {
+    const { row, sync, hits } = fixture();
+    const longCue = '把东门外旧仓库漏出来的那盒带酸臭味的旧胶卷拿回来后仔细核对它到底是不是当年放映队的';
+    assert.ok(longCue.length > 32 && longCue.length <= 64);
+    const prefix = '刚才大家在院子里喝茶闲聊了大半个上午才各自散去准备，';
+    const suffix = '，说完转身就走了';
+    row.memory = memoryResult({ events: [], signals: [{ ...signal, cues: [longCue, '超'.repeat(65)] }] }, segments(quote));
+    assert.deepEqual(row.memory.signals[0].cues, [longCue]);
+    await sync();
+    assert.deepEqual(hits(prefix + longCue + suffix).map(x => x.quote), [quote]);
+});

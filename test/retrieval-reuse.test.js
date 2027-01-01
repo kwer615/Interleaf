@@ -33,6 +33,15 @@ function mock(api) {
         ], run || (fn => fn(new AbortController().signal, {})), source, reroll);
     return { calls, find, search };
 }
+test('第二排原句的编号随完整检索结果复用，互不共享可修改的数组', async () => {
+    const { find, calls } = mock(result => ({ ...result, leads: ['P3-1-5'] }));
+    (await find({ reroll: false })).leads.pop();
+    const repeated = await find();
+    assert.deepEqual(repeated.leads, ['P3-1-5']);
+    repeated.leads.pop();
+    assert.deepEqual((await find()).leads, ['P3-1-5']);
+    assert.equal(calls.length, 1);
+});
 test('重生成只复用同一存档下成功的检索编号，第一次和追查互不覆盖', async () => {
     const { find, calls, search } = mock();
     const first = await find({reroll:false});

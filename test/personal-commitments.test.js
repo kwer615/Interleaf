@@ -214,3 +214,50 @@ test('同一个人积压十几件事时，最早和最新的原话都能按本�
     assert.equal(pending.length, 12);
     for (const quote of [a.quote, b.quote]) assert.ok(pending.some((e) => e.value === quote));
 });
+
+test('承诺核对过滤无关同人场景，提示精简保留约定关键句且不破坏原文子串核验', async () => {
+    const { promptPromises } = await import('../lib/agreements.js');
+    const longPact = pact(
+        '罗青把茶杯放在石桌上，笑着看了看院子里的几盆绿植，天气不错，屋檐下的水滴一声一声落进木盆里，微风吹动门帘轻轻晃着。' +
+            '他坐下来慢悠悠地回忆起前些日子收拾工具棚时的琐碎事，还随口聊了几句昨天菜市场买青菜的小插曲，院外偶尔有行人路过。' +
+            '接着他话锋一转，正色对田牧说道：“说好了，下月八套防风木百叶一共五百一十二元，务必用船用黄铜合页，三天内定死交货。”' +
+            '说完两人各自喝了口温水，又把门外的竹椅搬回廊檐下躲开太阳，准备午饭前各自忙活。'
+    );
+    const relevantOld = {
+        ...pact('田牧和罗青核对了八套防风木百叶的尺寸，黄铜合页也已经配齐装箱，尾款五百一十二元当场结清收据。'),
+        kind: '亲历',
+    };
+    const fillers = Array.from({ length: 6 }, (_, i) => ({
+        ...pact(`罗青在仓库扫地擦桌子，整理第${i}排扫帚和旧抹布，顺手倒了杯温水坐下歇脚。`),
+        kind: '亲历',
+    }));
+    const data = first(
+        at(2, [longPact], pair.map((n) => state(n, longPact))),
+        at(4, [relevantOld]),
+        ...fillers.map((ev, i) => at(6 + 2 * i, [ev]))
+    );
+    const pending = outstanding(data.state, data.events, '罗青');
+    const mine = pending.find((p) => p.name === pair[0] && p.eventId === 'E2-0');
+    assert.ok(mine);
+    assert.equal(mine.value, longPact.quote);
+    assert.equal(mine.later.length, 1);
+    assert.equal(mine.later[0].floor, 4);
+
+    const view = promptPromises(pending);
+    const shown = view.find((p) => p.name === pair[0] && p.eventId === 'E2-0');
+    assert.ok(shown.value.length <= 220, String(shown.value.length));
+    assert.match(shown.value, /五百一十二元/);
+    assert.match(shown.value, /黄铜合页/);
+    assert.ok(shown.later[0].quote.length <= 200);
+    assert.ok(mine.later[0].quote.includes(shown.later[0].quote));
+
+    const snippet = '黄铜合页也已经配齐装箱，尾款五百一十二元当场结清收据。';
+    assert.ok(shown.later[0].quote.includes(snippet));
+    const closed = resolved(
+        [{ name: pair[0], floor: 2, eventId: 'E2-0', result: '已履行', quote: snippet }],
+        pending,
+        () => false
+    );
+    assert.equal(closed.length, 1);
+    assert.equal(closed[0].evidenceFloor, 4);
+});
