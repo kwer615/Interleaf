@@ -86,7 +86,7 @@ test('Old schemes keep all role selections and the task picks the endpoint even 
 });
 test('Migration deduplicates equivalent endpoints without combining different secrets or reviving disabled roles',()=>{
     const cfg={profiles:{recall:chat,memory:{...chat,url:base+'/v1/chat/completions'},delta:chat,world:{model:'stub',url:'mock'}},
-        retrieval:{vector:true,rerank:true,vectorRetries:3,rerankRetries:1}};
+        retrieval:{vector:true,rerank:true,vectorUrl:base+'/v1/embeddings',rerankUrl:base+'/v1/rerank',vectorRetries:3,rerankRetries:1}};
     const keys={recall:'one',memory:'one',delta:'two',retrieval:'other'};
     assert.equal(resolveRoleConfig(cfg,keys,'world').url,'mock');
     assert.equal(resolveRetrievalConfig(cfg,keys).key,'other');

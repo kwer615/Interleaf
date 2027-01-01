@@ -5,7 +5,7 @@ import {openStore} from '../server/store.mjs';
 import {createRunLog,safeLogText} from '../lib/run-log.js';
 import {searchClient} from '../lib/retrieval.js';
 const docs=Array.from({length:36},(_,i)=>({id:'E'+i+'-0',text:'旧事'+i}));
-const options={scope:'a'.repeat(64),key:'test-key',query:'远方约定',vector:true,documents:docs};
+const options={scope:'a'.repeat(64),key:'test-key',query:'远方约定',vector:true,vectorUrl:'https://vector.example/v1/embeddings',rerankUrl:'https://rerank.example/v1/rerank',documents:docs};
 function fixture(t){
     const store=openStore(':memory:');
     t.after(()=>store.close());
@@ -44,7 +44,7 @@ test('三楼七十个候选分清事件与原句，追查重用向量，改一�
     })));
     for(let start=0;start<70;start+=32)await run({documents:documents.slice(start,start+32),warm:true});
     const client=searchClient(payload=>run(payload),()=>{});
-    const search=query=>client.find({vector:true,rerank:true},options.key,options.scope,query,
+    const search=query=>client.find({vector:true,rerank:true,vectorUrl:options.vectorUrl,rerankUrl:options.rerankUrl},options.key,options.scope,query,
         documents.map(d=>({row:{id:d.id,label:d.text}})),task=>task(new AbortController().signal,{}));
     calls.length=0;
     for(const query of ['旧事','进一步追查']){
@@ -106,7 +106,7 @@ test('Reject ambiguous API indices, invalid vectors and malformed requests witho
     const bad=await run({rerank:true,vector:false},async()=>({results:Array(8).fill({index:100,relevance_score:4})}));
     assert.deepEqual(bad.selected,[]);
     await assert.rejects(run({documents:[docs[0],docs[0]]}),TypeError);
-    await assert.rejects(run({key:''}),TypeError);
+    await assert.rejects(run({key:'',vectorUrl:''}),TypeError);
     await assert.rejects(run({vector:false}),TypeError);
     await assert.rejects(run({},undefined,AbortSignal.abort()),{name:'AbortError'});
 });

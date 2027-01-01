@@ -51,7 +51,7 @@ test('Each model attempt uses the saved timeout up to 900 seconds and preserves 
 });
 test('A temporary reranker failure does not repeat a completed embedding or lose its result',async t=>{
     const db=openStore(':memory:');t.after(()=>db.close());
-    const body={scope:'f'.repeat(64),vector:true,rerank:true,rerankRetries:1,documents:[{id:'E2-0',text:'a'}],query:'ab',key:'local'};
+    const body={scope:'f'.repeat(64),vector:true,rerank:true,rerankRetries:1,vectorUrl:'https://vector.example/v1/embeddings',rerankUrl:'https://rerank.example/v1/rerank',documents:[{id:'E2-0',text:'a'}],query:'ab',key:'local'};
     const calls=[];
     const res=await retrieve(db,body,undefined,async(route,d)=>{
         calls.push(route);

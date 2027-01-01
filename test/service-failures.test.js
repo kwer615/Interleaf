@@ -8,7 +8,7 @@ import { createRunLog, safeLogText } from '../lib/run-log.js';
 
 const scope = 'a'.repeat(64);
 const rows = [{ row: { id: 'E3-0', label: '今天照常开门' } }, { row: { id: 'E5-0', label: '临时休业' } }];
-const config = { vector: true, rerank: true, key: 'private-key', vectorRetries: 1, rerankRetries: 1 };
+const config = { vector: true, rerank: true, key: 'private-key', vectorUrl: 'https://vector.example/v1/embeddings', rerankUrl: 'https://rerank.example/v1/rerank', vectorRetries: 1, rerankRetries: 1 };
 const run = (f) => f(new AbortController().signal, {});
 const quota = (status = 429) => Response.json(
     { error: { code: 'plan_quota_exhausted', message: 'do not log private-key' } }, { status }

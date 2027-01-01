@@ -8,7 +8,7 @@ import { createEngine } from '../lib/engine.js';
 import { lineage, liveScope } from '../lib/ledger.js';
 import { setImmediate as tick } from 'node:timers/promises';
 const scope = 'a'.repeat(64);
-const config = { vector: true, key: 'mock', rerank: true };
+const config = { vector: true, key: 'mock', rerank: true, vectorUrl: 'https://vector.example/v1/embeddings', rerankUrl: 'https://rerank.example/v1/rerank' };
 function sample() {
     const chat = [{}],
         active = [];
@@ -175,7 +175,7 @@ test('模拟宿主打开已启用分支和刷新，预热不重复，不带假�
         store.close();
     });
     engine.config.activeScope = liveScope(ctx);
-    engine.config.retrieval = { vector: false };
+    engine.config.retrieval = { vector: false, vectorUrl: 'https://vector.example/v1/embeddings' };
     engine.keys.retrieval = 'mock';
     await engine.refresh();
     await tick();

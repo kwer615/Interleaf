@@ -105,7 +105,7 @@ test('模拟宿主无记忆记录只有状态，开启后自动补建，下一�
     });
     engine.config.profiles.recall = { url: 'https://mock.invalid/v1', model: 'fixture' };
     engine.config.activeScope = liveScope(ctx);
-    engine.config.retrieval = { vector: true };
+    engine.config.retrieval = { vector: true, vectorUrl: 'https://vector.example/v1/embeddings' };
     engine.keys.retrieval = 'mock';
     await engine.refresh();
     await tick();

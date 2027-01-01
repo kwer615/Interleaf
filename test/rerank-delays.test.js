@@ -9,7 +9,7 @@ import { createRunLog, safeLogText } from '../lib/run-log.js';
 
 const scope = '8'.repeat(64);
 const documents = [{ id: 'E1-0', text: '门牌' }, { id: 'E3-0', text: '回执' }];
-const normal = { scope, rerank: true, rerankRetries: 1, key: 'test', query: '门', documents, rerankTimeout: 30 };
+const normal = { scope, rerank: true, rerankRetries: 1, key: 'test', query: '门', documents, rerankTimeout: 30, vectorUrl: 'https://vector.example/v1/embeddings', rerankUrl: 'https://rerank.example/v1/rerank' };
 const ok = { results: [{ index: 1, relevance_score: 0.9 }, { index: 0, relevance_score: 0.1 }] };
 const spin = () => new Promise((r) => setImmediate(r));
 

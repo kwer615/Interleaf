@@ -69,7 +69,7 @@ function service(t) {
         () => {}
     );
     const find = (config, scope) => (query, rows) =>
-        client.find(config, 'stub', scope, query, rows, (fn) => fn(new AbortController().signal, {}));
+        client.find({ vectorUrl: 'https://vector.example/v1/embeddings', rerankUrl: 'https://rerank.example/v1/rerank', ...config }, 'stub', scope, query, rows, (fn) => fn(new AbortController().signal, {}));
     return { store, api, sent, find };
 }
 for (const config of [{ vector: true }, { rerank: true }, { vector: true, rerank: true }]) {
@@ -184,6 +184,8 @@ test('服务端分开校验原句和章节格式，混排不压掉八条旧事�
                 scope: 'a'.repeat(64),
                 key: 'stub',
                 query,
+                vectorUrl: 'https://vector.example/v1/embeddings',
+                rerankUrl: 'https://rerank.example/v1/rerank',
                 documents: [...pointers, ...docs],
                 rerank: true,
                 ...changes,
